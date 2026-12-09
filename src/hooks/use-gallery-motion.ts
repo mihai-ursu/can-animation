@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import type { GalleryMotion } from "@/lib/can-path";
 
 const travelDuration = 560;
+const scrollDuration = 3400;
 const dragDuration = 145;
 const parallaxDuration = 460;
 
@@ -44,19 +45,29 @@ export function useGalleryMotion() {
       animation.onRender = draw;
     }
 
-    function move(next: number, duration = travelDuration) {
+    function move(next: number, duration = travelDuration, ease = "outCubic") {
       target = next;
-      tween.travel(next, preference.matches ? 0 : duration);
+      tween.travel(next, preference.matches ? 0 : duration, ease);
     }
 
     function wheel(event: WheelEvent) {
       if (event.ctrlKey) return;
       event.preventDefault();
       const unit =
-        event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? surface.clientHeight : 1;
+        event.deltaMode === 1
+          ? 16
+          : event.deltaMode === 2
+            ? surface.clientHeight
+            : 1;
       const delta =
-        Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
-      move(target + (delta * unit) / Math.max(360, surface.clientWidth * 0.42));
+        Math.abs(event.deltaX) > Math.abs(event.deltaY)
+          ? event.deltaX
+          : event.deltaY;
+      move(
+        target + (delta * unit) / Math.max(360, surface.clientWidth * 0.42),
+        scrollDuration,
+        "outExpo",
+      );
     }
 
     function key(event: KeyboardEvent) {
@@ -93,7 +104,10 @@ export function useGalleryMotion() {
         const dx = drag.x - event.clientX;
         const dy = drag.y - event.clientY;
         const delta = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
-        move(drag.start + delta / Math.max(180, clientWidth * 0.34), dragDuration);
+        move(
+          drag.start + delta / Math.max(180, clientWidth * 0.34),
+          dragDuration,
+        );
       } else if (event.pointerType === "mouse" && !preference.matches) {
         tween.pointerX((event.clientX / clientWidth) * 2 - 1);
         tween.pointerY((event.clientY / clientHeight) * 2 - 1);
