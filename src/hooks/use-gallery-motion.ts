@@ -1,18 +1,30 @@
 import { createAnimatable } from "animejs/animatable";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { GalleryMotion } from "@/lib/can-path";
 
 const travelDuration = 560;
 const scrollDuration = 3400;
 const dragDuration = 145;
 const parallaxDuration = 460;
+const dragThreshold = 6;
 
 export function useGalleryMotion() {
   const stage = useRef<HTMLElement>(null);
-  const backdrop = useRef<HTMLDivElement>(null);
+  const hoverLink = useRef<HTMLAnchorElement>(null);
   const ring = useRef<SVGGElement>(null);
   const motion = useRef<GalleryMotion>({ travel: 0, pointerX: 0, pointerY: 0 });
   const redraw = useRef<(() => void) | null>(null);
+  const canClick = useRef(false);
+
+  const setRedraw = useCallback((draw: (() => void) | null) => {
+    redraw.current = draw;
+  }, []);
+
+  function consumeCanClick() {
+    const allowed = canClick.current;
+    canClick.current = false;
+    return allowed;
+  }
 
   useEffect(() => {
     if (!stage.current) return;
@@ -24,11 +36,7 @@ export function useGalleryMotion() {
     let drag: { id: number; x: number; y: number; start: number } | null = null;
 
     function draw() {
-      if (backdrop.current) {
-        backdrop.current.style.transform = `translate3d(${-state.pointerX * 9}px, ${-state.pointerY * 6}px, 0)`;
-      }
       if (ring.current) {
-        ring.current.style.translate = `${state.pointerX * 12}px ${state.pointerY * 8}px`;
         ring.current.style.transform = `rotate(${state.travel * 6}deg)`;
       }
       redraw.current?.();
@@ -88,6 +96,8 @@ export function useGalleryMotion() {
 
     function down(event: PointerEvent) {
       if (!event.isPrimary || event.button !== 0) return;
+      canClick.current = event.target === surface || event.target === hoverLink.current;
+      if (!canClick.current) return;
       move(state.travel, 0);
       drag = {
         id: event.pointerId,
@@ -95,7 +105,7 @@ export function useGalleryMotion() {
         y: event.clientY,
         start: state.travel,
       };
-      surface.setPointerCapture(event.pointerId);
+      if (event.target === surface) surface.setPointerCapture(event.pointerId);
     }
 
     function pointer(event: PointerEvent) {
@@ -103,6 +113,9 @@ export function useGalleryMotion() {
       if (drag?.id === event.pointerId) {
         const dx = drag.x - event.clientX;
         const dy = drag.y - event.clientY;
+        if (canClick.current && Math.hypot(dx, dy) < dragThreshold) return;
+        canClick.current = false;
+        if (!surface.hasPointerCapture(event.pointerId)) surface.setPointerCapture(event.pointerId);
         const delta = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
         move(
           drag.start + delta / Math.max(180, clientWidth * 0.34),
@@ -116,6 +129,11 @@ export function useGalleryMotion() {
 
     function release(event: PointerEvent) {
       if (drag?.id === event.pointerId) drag = null;
+    }
+
+    function cancel(event: PointerEvent) {
+      if (event.isPrimary) canClick.current = false;
+      release(event);
     }
 
     function center() {
@@ -133,6 +151,8 @@ export function useGalleryMotion() {
     surface.addEventListener("wheel", wheel, { passive: false });
     surface.addEventListener("pointerdown", down);
     surface.addEventListener("pointermove", pointer);
+    surface.addEventListener("pointerup", release);
+    surface.addEventListener("pointercancel", cancel);
     surface.addEventListener("lostpointercapture", release);
     surface.addEventListener("pointerleave", center);
     preference.addEventListener("change", preferenceChanged);
@@ -141,6 +161,8 @@ export function useGalleryMotion() {
       surface.removeEventListener("wheel", wheel);
       surface.removeEventListener("pointerdown", down);
       surface.removeEventListener("pointermove", pointer);
+      surface.removeEventListener("pointerup", release);
+      surface.removeEventListener("pointercancel", cancel);
       surface.removeEventListener("lostpointercapture", release);
       surface.removeEventListener("pointerleave", center);
       preference.removeEventListener("change", preferenceChanged);
@@ -149,5 +171,5 @@ export function useGalleryMotion() {
     };
   }, []);
 
-  return { stage, backdrop, ring, motion, redraw };
+  return { stage, ring, motion, setRedraw, consumeCanClick, hoverLink };
 }

@@ -3,9 +3,14 @@ import { animate, type JSAnimation } from "animejs/animation";
 import { useEffect, useRef } from "react";
 import type { Group } from "three";
 
-type CanModelProps = { model: Group; requestFrame: () => void };
+type CanModelProps = {
+  model: Group;
+  requestFrame: () => void;
+  onSelect?: () => void;
+  onHover?: (event: PointerEvent | null) => void;
+};
 
-export function CanModel({ model, requestFrame }: CanModelProps) {
+export function CanModel({ model, requestFrame, onSelect, onHover }: CanModelProps) {
   const spin = useRef<JSAnimation | null>(null);
 
   useEffect(() => {
@@ -32,8 +37,23 @@ export function CanModel({ model, requestFrame }: CanModelProps) {
     });
   }
 
+  function select(event: ThreeEvent<MouseEvent>) {
+    event.stopPropagation();
+    if (!(event.nativeEvent.target instanceof HTMLAnchorElement)) onSelect?.();
+  }
+
+  function hover(event: ThreeEvent<PointerEvent>) {
+    event.stopPropagation();
+    onHover?.(event.pointerType === "mouse" ? event.nativeEvent : null);
+  }
+
   return (
-    <group onPointerOver={spinOnHover}>
+    <group
+      onPointerOver={spinOnHover}
+      onPointerMove={onHover && hover}
+      onPointerOut={onHover && (() => onHover(null))}
+      onClick={onSelect && select}
+    >
       <primitive object={model} />
     </group>
   );

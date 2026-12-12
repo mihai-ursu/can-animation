@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Dr Pepper® — The Original",
-  description: "Explore the original Dr Pepper can in a four-can interactive gallery.",
+  description: "Explore the Dr Pepper can lineup in an interactive gallery.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

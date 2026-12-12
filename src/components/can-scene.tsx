@@ -3,7 +3,7 @@ import { Canvas } from "@react-three/fiber";
 import { Suspense, type RefObject } from "react";
 import { Cans, type CansProps } from "./cans";
 
-type CanSceneProps = CansProps & { surfaceRef: RefObject<HTMLElement | null> };
+type CanSceneProps = CansProps & { surfaceRef?: RefObject<HTMLElement | null> };
 
 export default function CanScene({ surfaceRef, ...props }: CanSceneProps) {
   return (
@@ -14,11 +14,11 @@ export default function CanScene({ surfaceRef, ...props }: CanSceneProps) {
       frameloop="demand"
       gl={{ alpha: true, antialias: true }}
       eventSource={surfaceRef}
-      eventPrefix="client"
+      eventPrefix={surfaceRef ? "client" : undefined}
     >
       <Suspense fallback={null}>
         <Cans {...props} />
-        <Stats showPanel={0} />
+        {props.kind === "gallery" && <Stats showPanel={0} />}
       </Suspense>
     </Canvas>
   );

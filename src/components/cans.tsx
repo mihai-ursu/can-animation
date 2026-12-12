@@ -20,18 +20,19 @@ import {
 } from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import sodaUrl from "@/assets/models/soda.glb";
 import { canPose, type GalleryMotion } from "@/lib/can-path";
+import { canVariants, type CanVariant } from "@/lib/can-variants";
 import { CanModel } from "./can-model";
 
-// Set a slot to a URL such as "/labels/cherry.webp" to replace its embedded label.
-const canLabels: (string | null)[] = [null, null, null, null];
-const labelPaths = [...new Set(canLabels.filter((path) => path !== null))];
-
-export type CansProps = {
-  motion: RefObject<GalleryMotion>;
-  redrawRef: RefObject<(() => void) | null>;
-};
+export type CansProps =
+  | {
+      kind: "gallery";
+      motion: RefObject<GalleryMotion>;
+      setRedraw: (draw: (() => void) | null) => void;
+      onSelect: (variant: CanVariant) => void;
+      onHover: (variant: CanVariant, event: PointerEvent | null) => void;
+    }
+  | { kind: "detail"; variant: CanVariant };
 
 function lightStudio(gl: WebGLRenderer, scene: Scene) {
   const room = new RoomEnvironment();
@@ -48,54 +49,60 @@ function lightStudio(gl: WebGLRenderer, scene: Scene) {
   };
 }
 
-export function Cans({ motion, redrawRef }: CansProps) {
+export function Cans(props: CansProps) {
   const { gl, scene, invalidate } = useThree();
-  const { scene: model, materials } = useLoader(GLTFLoader, sodaUrl);
+  const detail = props.kind === "detail" ? props.variant : null;
+  const setRedraw = props.kind === "gallery" ? props.setRedraw : null;
+  const variants = useMemo(() => detail ? [detail] : canVariants, [detail]);
+  const { modelPaths, labelPaths } = useMemo(() => ({
+    modelPaths: [...new Set(variants.map(({ modelUrl }) => modelUrl))],
+    labelPaths: [...new Set(variants.flatMap(({ labelPath }) => labelPath ? [labelPath] : []))],
+  }), [variants]);
+  const models = useLoader(GLTFLoader, modelPaths);
   const labelTextures = useLoader(TextureLoader, labelPaths);
   const anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
   const holders = useRef<Group>(null);
   const depthOfField = useRef<DepthOfFieldEffect>(null);
   const animationUpdated = useRef(false);
   const { cans, labelMaterials } = useMemo(() => {
-    const sleeve = materials.Texture;
-    const labelMaterials = new Map<string | null, MeshStandardMaterial>();
-    if (sleeve instanceof MeshStandardMaterial && sleeve.map) {
-      for (const path of new Set(canLabels)) {
-        const material = sleeve.clone();
+    const labelMaterials = new Map<string, MeshStandardMaterial>();
+    const cans = variants.map(({ modelUrl, labelPath }) => {
+      const { scene: model, materials } = models[modelPaths.indexOf(modelUrl)];
+      const sleeve = materials.Texture;
+      const key = JSON.stringify([modelUrl, labelPath]);
+      let label = labelMaterials.get(key);
+      if (!label && sleeve instanceof MeshStandardMaterial && sleeve.map) {
+        label = sleeve.clone();
         const map = sleeve.map.clone();
-        if (path !== null) {
+        if (labelPath) {
           // Keep the GLB's UV transform, orientation, and color space.
-          map.source = labelTextures[labelPaths.indexOf(path)].source;
+          map.source = labelTextures[labelPaths.indexOf(labelPath)].source;
         }
         map.anisotropy = anisotropy;
         map.needsUpdate = true;
-        material.map = map;
+        label.map = map;
         // The printed sleeve scatters light more diffusely than the exposed metal.
-        material.metalness = 0.42;
-        material.roughness = 0.34;
-        labelMaterials.set(path, material);
+        label.metalness = 0.42;
+        label.roughness = 0.34;
+        labelMaterials.set(key, label);
       }
-    }
 
-    const bounds = new Box3().setFromObject(model);
-    const center = bounds.getCenter(new Vector3());
-    const height = bounds.getSize(new Vector3()).y;
-    const cans = canLabels.map((path) => {
       const can = model.clone();
-      const label = labelMaterials.get(path);
       if (label) {
+        const material = label;
         can.traverse((part) => {
-          if (part instanceof Mesh && part.material === sleeve) part.material = label;
+          if (part instanceof Mesh && part.material === sleeve) part.material = material;
         });
       }
-      can.position.sub(center);
+      const bounds = new Box3().setFromObject(model);
+      can.position.sub(bounds.getCenter(new Vector3()));
       const pivot = new Group();
       pivot.add(can);
-      pivot.scale.setScalar(1 / height);
+      pivot.scale.setScalar(1 / bounds.getSize(new Vector3()).y);
       return pivot;
     });
     return { cans, labelMaterials };
-  }, [anisotropy, labelTextures, materials, model]);
+  }, [anisotropy, labelPaths, labelTextures, modelPaths, models, variants]);
 
   useEffect(() => {
     return () => {
@@ -119,16 +126,16 @@ export function Cans({ motion, redrawRef }: CansProps) {
 
   useEffect(() => {
     const removeLights = lightStudio(gl, scene);
-    redrawRef.current = requestFrame;
+    setRedraw?.(requestFrame);
     const canvas = gl.domElement;
     canvas.addEventListener("webglcontextrestored", requestFrame);
     requestFrame();
     return () => {
-      redrawRef.current = null;
+      setRedraw?.(null);
       canvas.removeEventListener("webglcontextrestored", requestFrame);
       removeLights();
     };
-  }, [gl, scene, redrawRef, requestFrame]);
+  }, [gl, scene, setRedraw, requestFrame]);
 
   useFrame(({ size, viewport }) => {
     if (animationUpdated.current) {
@@ -138,9 +145,16 @@ export function Cans({ motion, redrawRef }: CansProps) {
     }
 
     if (!holders.current) return;
+    if (props.kind === "detail") {
+      const can = holders.current.children[0];
+      can.scale.setScalar(0.82 * Math.min(viewport.height, viewport.width * 1.55));
+      can.rotation.set(0.16, -0.07, 0);
+      return;
+    }
+
     let frontCan: Object3D | undefined;
     for (const [index, holder] of holders.current.children.entries()) {
-      const pose = canPose(index, motion.current, size.width < size.height);
+      const pose = canPose(index, cans.length, props.motion.current, size.width < size.height);
       holder.position.set(
         (pose.x - 0.5) * viewport.width,
         (0.5 - pose.y) * viewport.height,
@@ -164,18 +178,26 @@ export function Cans({ motion, redrawRef }: CansProps) {
       <directionalLight position={[-4, 4, 5]} intensity={1.25} />
       <directionalLight position={[4, 1, 3]} intensity={0.45} />
       <group ref={holders}>
-        {cans.map((can) => (
-          <CanModel key={can.uuid} model={can} requestFrame={requestFrame} />
+        {cans.map((can, index) => (
+          <CanModel
+            key={variants[index].slug}
+            model={can}
+            requestFrame={requestFrame}
+            onSelect={props.kind === "gallery" ? () => props.onSelect(variants[index]) : undefined}
+            onHover={props.kind === "gallery" ? (event) => props.onHover(variants[index], event) : undefined}
+          />
         ))}
       </group>
       <EffectComposer multisampling={0}>
-        <DepthOfField
-          ref={setDepthOfField}
-          target={[0, 0, 0]}
-          focusRange={5.5}
-          bokehScale={4}
-          resolutionScale={0.5}
-        />
+        {props.kind === "gallery" && (
+          <DepthOfField
+            ref={setDepthOfField}
+            target={[0, 0, 0]}
+            focusRange={5.5}
+            bokehScale={4}
+            resolutionScale={0.5}
+          />
+        )}
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       </EffectComposer>
     </>

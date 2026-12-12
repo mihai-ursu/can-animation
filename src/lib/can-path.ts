@@ -19,11 +19,9 @@ const stations: readonly TrackStation[] = [
   { x: 1.24, y: 0.66, depth: 0.00, tiltDegrees: 9 },
 ];
 
-const trackSegmentsPerCan = 2;
 const firstCanTrackPosition = 5;
 const trackSegmentCount = stations.length - 1;
 const segmentsPerHalfLoop = trackSegmentCount / 2;
-const travelPerHalfLoop = segmentsPerHalfLoop / trackSegmentsPerCan;
 
 const portraitFraming = { trackAnchorY: 0.48, viewportAnchorY: 0.50, verticalStretch: 1.68 };
 const pointerParallax = { atBack: 0.004, depthGain: 0.016 };
@@ -84,7 +82,9 @@ export type GalleryMotion = {
   pointerY: number;
 };
 
-export function canPose(index: number, { travel, pointerX, pointerY }: GalleryMotion, portrait: boolean) {
+export function canPose(index: number, count: number, { travel, pointerX, pointerY }: GalleryMotion, portrait: boolean) {
+  const trackSegmentsPerCan = trackSegmentCount / count;
+  const travelPerHalfLoop = count / 2;
   const trackPosition = wrap(
     (index - travel) * trackSegmentsPerCan + firstCanTrackPosition,
     trackSegmentCount,
