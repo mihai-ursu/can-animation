@@ -1,4 +1,4 @@
-import sodaUrl from "@/assets/models/soda.glb";
+import sodaUrl from "@/assets/models/soda-web.glb";
 
 export type CanVariant = {
   slug: string;

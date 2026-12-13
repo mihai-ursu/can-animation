@@ -33,7 +33,7 @@ export function CircularBackdrop({
           />
         </Parallax>
         <div className="absolute top-1/2 left-1/2 w-[max(60vw,68svh)] -translate-1/2 max-sm:w-[81.6vw]">
-          <Parallax depth={-12}>
+          <Parallax depth={-20}>
             <svg
               viewBox="0 0 1000 1000"
               className="block h-auto w-full overflow-visible text-rose"

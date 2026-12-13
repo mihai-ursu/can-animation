@@ -19,6 +19,7 @@ import {
   type WebGLRenderer,
 } from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { canPose, type GalleryMotion } from "@/lib/can-path";
 import { canVariants, type CanVariant } from "@/lib/can-variants";
@@ -58,7 +59,9 @@ export function Cans(props: CansProps) {
     modelPaths: [...new Set(variants.map(({ modelUrl }) => modelUrl))],
     labelPaths: [...new Set(variants.flatMap(({ labelPath }) => labelPath ? [labelPath] : []))],
   }), [variants]);
-  const models = useLoader(GLTFLoader, modelPaths);
+  const models = useLoader(GLTFLoader, modelPaths, (loader) => {
+    loader.setMeshoptDecoder(MeshoptDecoder);
+  });
   const labelTextures = useLoader(TextureLoader, labelPaths);
   const anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
   const holders = useRef<Group>(null);
@@ -137,7 +140,7 @@ export function Cans(props: CansProps) {
     };
   }, [gl, scene, setRedraw, requestFrame]);
 
-  useFrame(({ size, viewport }) => {
+  useFrame(({ camera, size, viewport }) => {
     if (animationUpdated.current) {
       animationUpdated.current = false;
       // Keep the demand loop alive across Anime.js ticks. An idle frame lets it stop.
@@ -155,10 +158,13 @@ export function Cans(props: CansProps) {
     let frontCan: Object3D | undefined;
     for (const [index, holder] of holders.current.children.entries()) {
       const pose = canPose(index, cans.length, props.motion.current, size.width < size.height);
+      const z = -5 * (1 - pose.depth);
+      // The track uses screen coordinates, so map them onto the view plane at each can's depth.
+      const { width, height } = viewport.getCurrentViewport(camera, [0, 0, z]);
       holder.position.set(
-        (pose.x - 0.5) * viewport.width,
-        (0.5 - pose.y) * viewport.height,
-        -5 * (1 - pose.depth),
+        (pose.x - 0.5) * width,
+        (0.5 - pose.y) * height,
+        z,
       );
       holder.scale.setScalar(pose.height * Math.min(viewport.height, viewport.width * 1.55));
       holder.rotation.set(pose.pitch, pose.yaw, (-pose.tilt * Math.PI) / 180, "ZXY");

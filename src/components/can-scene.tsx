@@ -8,8 +8,7 @@ type CanSceneProps = CansProps & { surfaceRef?: RefObject<HTMLElement | null> };
 export default function CanScene({ surfaceRef, ...props }: CanSceneProps) {
   return (
     <Canvas
-      orthographic
-      camera={{ position: [0, 0, 12], near: 0.1, far: 32, zoom: 100 }}
+      camera={{ position: [0, 0, 12], fov: 40, near: 0.1, far: 32 }}
       dpr={[1, 1.75]}
       frameloop="demand"
       gl={{ alpha: true, antialias: true }}
